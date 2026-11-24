@@ -73,6 +73,7 @@ public final class AnalyticsBatchSink: AnalyticsClient, Sendable {
     private let endpoint: URL
     private let authorize: @Sendable () async throws -> [String: String]
     private let uid: @Sendable () -> String?
+    private let extraProps: @Sendable () -> [String: String]
     private let context: @Sendable () -> EnvelopeContext
     private let transport: BatchTransport
     private let makeID: @Sendable () -> String
@@ -86,6 +87,10 @@ public final class AnalyticsBatchSink: AnalyticsClient, Sendable {
     ///     `Authorization`. Throw when none can be made now; the batch is kept for later
     ///   - uid: The signed-in person's uid, read as each event is tracked. Leave it out for apps
     ///     that do not tie behaviour to purchases
+    ///   - extraProps: Props added to every event, read as each event is tracked — such as the
+    ///     session and the screen the event happened in, so the receiver can join the two. A key
+    ///     the event already has keeps the event's value; an empty value is not added. Leave it out
+    ///     to send the events' own props only
     ///   - directory: Where the spool file (`events.json`) is kept. Created when first needed.
     ///     Give the sink a directory of its own
     ///   - policy: Batch sizes, how much to keep, how often to try
@@ -99,6 +104,7 @@ public final class AnalyticsBatchSink: AnalyticsClient, Sendable {
         endpoint: URL,
         authorize: @escaping @Sendable () async throws -> [String: String] = { [:] },
         uid: @escaping @Sendable () -> String? = { nil },
+        extraProps: @escaping @Sendable () -> [String: String] = { [:] },
         directory: URL = URL.applicationSupportDirectory.appending(path: "swift-analytics/events"),
         policy: BatchPolicy = .standard,
         context: @escaping @Sendable () -> EnvelopeContext = { .current() },
@@ -121,6 +127,7 @@ public final class AnalyticsBatchSink: AnalyticsClient, Sendable {
         self.endpoint = endpoint
         self.authorize = authorize
         self.uid = uid
+        self.extraProps = extraProps
         self.context = context
         self.transport = transport
         self.makeID = makeID
@@ -135,7 +142,7 @@ public final class AnalyticsBatchSink: AnalyticsClient, Sendable {
             id: makeID(),
             name: event.name,
             occurredAt: BatchLayout.milliseconds(event.occurredAt ?? now()),
-            props: event.parameters.mapValues(WireValue.init),
+            props: Self.props(of: event, adding: extraProps()),
             appVersion: device.appVersion,
             build: device.build,
             uid: uid()
@@ -157,6 +164,15 @@ public final class AnalyticsBatchSink: AnalyticsClient, Sendable {
                 self.state.withLock { $0.isAutoFlushPending = false }
             }
         }
+    }
+
+    /// The event's props, with `extra` added where the event has no value of its own.
+    static func props(of event: any AnalyticsEvent, adding extra: [String: String]) -> [String: WireValue] {
+        var props = event.parameters.mapValues(WireValue.init)
+        for (key, value) in extra where !value.isEmpty && props[key] == nil {
+            props[key] = .string(value)
+        }
+        return props
     }
 
     /// Does nothing: the envelope carries no properties (see "Properties are not sent").

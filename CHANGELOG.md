@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+### Added
+
+- `AnalyticsBatchSink(extraProps:)`: props added to every event, read as each event is tracked — such as
+  the session and the screen the event happened in, so the receiver can join the two. A key the event
+  already has keeps the event's value, and an empty value is not added. Left out, nothing changes.
+
 ## [0.5.0] - 2026-11-22
 
 ### Added

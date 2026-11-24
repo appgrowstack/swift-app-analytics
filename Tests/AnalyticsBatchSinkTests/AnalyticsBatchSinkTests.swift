@@ -81,6 +81,28 @@ struct AnalyticsBatchSinkTests {
         #expect(try rig.sender.json(at: 0)["uid"] == nil)
     }
 
+    @Test("extraProps は track の時に読み、出来事の props に足す（出来事の値が勝つ・空は足さない）")
+    func addsExtraPropsAsTracked() async throws {
+        let rig = Rig()
+        let sink = rig.sink()
+
+        sink.track(Event(name: "before_session"))
+        rig.extra.withLock { $0 = ["session_id": "ses_aaaaaaaaaaaaaaaaaaaa", "screen": "paywall"] }
+        sink.track(Event(name: "paywall_shown", parameters: ["source": .text("onboarding")]))
+        sink.track(Event(name: "screen_named", parameters: ["screen": .text("own")]))
+        rig.extra.withLock { $0 = ["session_id": "ses_bbbbbbbbbbbbbbbbbbbb", "screen": ""] }
+        sink.track(Event(name: "after_split"))
+        await sink.flush()
+
+        let events = try #require(try rig.sender.json(at: 0)["events"] as? [[String: Any]])
+        #expect(events.map { $0["props"] as? [String: String] } == [
+            [:],
+            ["source": "onboarding", "session_id": "ses_aaaaaaaaaaaaaaaaaaaa", "screen": "paywall"],
+            ["screen": "own", "session_id": "ses_aaaaaaaaaaaaaaaaaaaa"],
+            ["session_id": "ses_bbbbbbbbbbbbbbbbbbbb"],
+        ])
+    }
+
     @Test("版・ビルド・uid が違う出来事は別の束で送る（頭はそれが起きたときの値）")
     func splitsBatchesByOrigin() async throws {
         let rig = Rig()
@@ -470,6 +492,7 @@ private final class Rig: Sendable {
     let clock = TestClock()
     let sender = Sender()
     let uid = OSAllocatedUnfairLock<String?>(initialState: nil)
+    let extra = OSAllocatedUnfairLock<[String: String]>(initialState: [:])
     let version = OSAllocatedUnfairLock(initialState: "1.2.0")
     private let ids = OSAllocatedUnfairLock(initialState: 0)
 
@@ -483,12 +506,14 @@ private final class Rig: Sendable {
         let sender = sender
         let ids = ids
         let uid = uid
+        let extra = extra
         let version = version
         return AnalyticsBatchSink(
             app: "kotoakari",
             endpoint: Self.endpoint,
             authorize: authorize,
             uid: { uid.withLock { $0 } },
+            extraProps: { extra.withLock { $0 } },
             directory: directory,
             policy: policy,
             context: {

@@ -35,6 +35,7 @@
 | `sent_at`・`occurred_at` | UNIX 時刻のミリ秒（UTC）。秒や ISO 文字列は使わない。`occurred_at` は track した時刻か、`occurred(at:)` で作った出来事ならその時刻（溜めてから送る出来事のため） |
 | `events[].id` | 出来事ごとの UUID。再送で同じ物が2回届いても受ける側で1つにする |
 | `events[].props` | 出来事の引数。値は文字列・数・真偽だけ（入れ子にしない） |
+| `events[].props.session_id`・`events[].props.screen` | どの出来事にも付けてよい引数。出来事が起きたセッションの id（`ses_` と20字）と、そのときの画面の名前。行動の記録（セッション）を入れているアプリだけが、`AnalyticsBatchSink(extraProps:)` で付ける。無ければ付けない。受ける側はカタログに無い引数として断らない |
 
 - `app_version`・`build`・`uid` は**出来事が起きたときの値**。`AnalyticsBatchSink` は、これが違う出来事を別の束で送る
   （更新の前に溜めた出来事を、更新の後の版で送らない）
