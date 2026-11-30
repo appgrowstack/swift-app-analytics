@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.5.1] - 2026-11-30
+
 ### Added
 
 - `AnalyticsBatchSink(extraProps:)`: props added to every event, read as each event is tracked — such as
